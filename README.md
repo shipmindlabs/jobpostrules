@@ -22,8 +22,11 @@ markup and its visible text. The command line is in place: `jobpostrules lint pa
 exact `unitText` enum, the country a fully remote role names and an expired `validThrough`,
 all read on the date the page is served. The markup-to-page parity rules ship: the title,
 the salary figures, the currency and each place name the markup states must be found in the
-visible text, with the figures read in the manifest's locale rather than guessed. The
-application questions follow.
+visible text, with the figures read in the manifest's locale rather than guessed. The pay
+channel and the application questions ship: a before-first-interview obligation is met in
+the ad or by a pay-range-sent step strictly before the first interview, and the application
+form is scanned for pay-history questions in English and Polish. Wiring the jurisdiction,
+Ontario, Google, parity and pay-channel modules into `lint()` follows.
 
 ## Requirements
 
@@ -202,10 +205,10 @@ Its severity is derived from the status, never written by hand:
 | `pending` | info | Enacted but not yet applicable. |
 
 So a rule without a read primary-source citation cannot fail a posting. Shape rules
-(`input/*`, `pay-range/*`, `jurisdiction/*`, `parity/*`) carry `kind: "shape"`: they check
-the posting against itself and need no citation. A jurisdiction module exports its own
-records, and a caller composes them with `RULES`: `[...RULES, ...ONTARIO_RULES]` is what
-`lint()` and `checkJurisdiction()` accept.
+(`input/*`, `pay-range/*`, `jurisdiction/*`, `parity/*`, `pay-channel/*`) carry
+`kind: "shape"`: they check the posting against itself and need no citation. A jurisdiction
+module exports its own records, and a caller composes them with `RULES`:
+`[...RULES, ...ONTARIO_RULES]` is what `lint()` and `checkJurisdiction()` accept.
 
 `test/registry.test.ts` fails the build when a law or platform rule is missing `url`,
 `section` or `verifiedAt`, when its effective window is malformed or ends before it
@@ -398,6 +401,67 @@ so it goes into `report.notCompared` with that reason instead of failing. A page
 no JobPosting block leaves every parity rule in `report.notApplied`. The rules are shape
 rules: they hold the page against its own markup, so they carry no citation and no
 effective window. `lint()` does not read them yet.
+
+## The pay reaches the candidate, and no one asks past pay
+
+`src/rules/paychannel.ts` reads how each declared pay obligation reaches the candidate and
+scans the application form schema for a pay-history question:
+
+```ts
+import { checkPayChannel } from "./src/rules/paychannel.ts";
+
+const report = checkPayChannel(
+  posting,
+  {
+    payObligations: [{ ruleId: "pl/pay-before-interview", channel: "before-first-interview" }],
+    pipeline: { steps: [{ type: "screening" }, { type: "pay-range-sent" }, { type: "interview" }] },
+  },
+  "2026-07-01",
+);
+report.adStatesRange; // whether the ad itself states the range
+report.payRangeSentStep; // 1, the step that sends the range to the candidate
+report.firstInterviewStep; // 2
+report.payHistoryQuestions; // [{ at, phrase }, ...]
+report.notChecked; // [{ channel, reason }, ...]
+report.notApplied; // [{ ruleId, reason }, ...]
+```
+
+| Rule id | Severity | Refuses |
+| --- | --- | --- |
+| `pay-channel/too-late` | error | A before-first-interview obligation met neither in the ad nor by a step before the first interview. |
+| `pay-channel/unknown-channel` | error | A channel outside `in-ad`, `before-first-interview` and `on-request`. |
+| `form/pay-history` | warning | An application form asking what the applicant is paid now or was paid before. |
+| `form/pay-history-directive` | warning | The same question read against Directive 2023/970. |
+
+### The channel the obligation reaches the candidate through
+
+The manifest types each pay obligation by channel. A `before-first-interview` obligation is
+met when the ad states the range, or when a pipeline step sends it strictly before the first
+`interview` step: a step whose `type` is `pay-range-sent`, or any step carrying
+`payRangeSent: true`. The same step or a later one fails `pay-channel/too-late`, and so does
+a pipeline with no such step at all, or no pipeline at all while the ad is silent. The
+finding points at the step that sends the range, or at `/pipeline/steps` where nothing does.
+
+An `in-ad` obligation is read by the ad rule of the place that states it, and an
+`on-request` obligation is met after the ad is published, so both go into
+`report.notChecked` with that reason rather than being checked here. A manifest that
+declares no obligation or no pipeline reads no channel and says so in `report.notes`.
+
+### The pay-history question
+
+Every field of `posting.applicationForm` is scanned by name, label and options against the
+phrases in `src/lexicon/pay-history.ts`, in English and Polish. A field name carries its
+question as `currentSalary` or `current_salary`, so both are folded to the words a phrase is
+written in before matching; the finding quotes the matched phrase and points at the field.
+`Expected monthly pay` is a question about the future, not about past pay, and passes.
+
+Poland's Labour Code, Art. 18(3f) § 2, in force from 2025-12-24, is cited on
+`isap.sejm.gov.pl` and registered as `unverified`: the article is in the lint from a
+secondary source, so the question warns until that text is read. Directive 2023/970, Article
+5(2), is registered as `advisory` and cited on EUR-Lex: it binds the member state rather
+than the employer, so it warns rather than fails whatever its transposition. Each rule is
+read as of the given date, so a question on a form before 2025-12-24 leaves both rules in
+`report.notApplied` with the reason. `lint()` does not read the pay-channel manifest yet.
 
 ## Fixtures
 
