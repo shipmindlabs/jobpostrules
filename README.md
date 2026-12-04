@@ -25,8 +25,11 @@ the salary figures, the currency and each place name the markup states must be f
 visible text, with the figures read in the manifest's locale rather than guessed. The pay
 channel and the application questions ship: a before-first-interview obligation is met in
 the ad or by a pay-range-sent step strictly before the first interview, and the application
-form is scanned for pay-history questions in English and Polish. Wiring the jurisdiction,
-Ontario, Google, parity and pay-channel modules into `lint()` follows.
+form is scanned for pay-history questions in English and Polish. The deadlines that run
+after a posting ship: every deadline declares whether it counts calendar or business days,
+covering Ontario's 45-day interview notice and three-year retention and Washington's
+five-business-day cure window. Wiring the jurisdiction, Ontario, Google, parity,
+pay-channel and deadline modules into `lint()` follows.
 
 ## Requirements
 
@@ -462,6 +465,90 @@ secondary source, so the question warns until that text is read. Directive 2023/
 than the employer, so it warns rather than fails whatever its transposition. Each rule is
 read as of the given date, so a question on a form before 2025-12-24 leaves both rules in
 `report.notApplied` with the reason. `lint()` does not read the pay-channel manifest yet.
+
+## Deadlines after the posting, counted in calendar or business days
+
+`src/deadlines.ts` counts the deadlines that run after the ad is published. Every deadline
+rule declares the kind of day it counts, `calendar` or `business`, so no due date is
+reported without saying what it was counted in:
+
+```ts
+import { checkDeadlines } from "./src/deadlines.ts";
+
+const report = checkDeadlines(
+  {
+    employerHeadcount: 40,
+    lastInterviewOn: "2026-02-01",
+    interviewNoticeDeliveredOn: "2026-03-10",
+    writtenNoticeOn: "2027-07-23",
+    postingRemovedOn: "2026-03-18",
+    applicationFormRemovedOn: "2026-04-01",
+  },
+  "2027-07-27",
+);
+report.deadlines; // [{ ruleId, dayKind, days, startedOn, dueOn, weekendDaysSkipped, met }, ...]
+report.retention; // [{ record, startedOn, keepUntil, years }, ...]
+report.notComputed; // [{ ruleId, reason }, ...]
+report.notApplied; // [{ ruleId, reason }, ...]
+report.notes; // what the count does and does not model
+```
+
+| Rule id | Severity | Counts | Refuses |
+| --- | --- | --- | --- |
+| `ca-on/interview-notice-late` | warning | 45 calendar days | A notice to an interviewed candidate delivered after the 45th calendar day following that candidate's last interview. |
+| `us-wa/cure-window` | warning | 5 business days | A posting not corrected by the fifth business day following the written notice to the employer. |
+| `ca-on/retention-too-short` | warning | 3 calendar years | A posting, an application form or an interview notice kept for less than three years. |
+
+A deadline is reported whether or not it was met: `dueOn` with `met` true, `met` false, or
+`met` undefined where nothing records the event yet. An unmet deadline becomes a finding
+when the recorded event is after the due date, or when nothing records it and the as-of
+date is already past that day; the message names the count, the day kind and the due date.
+
+### Calendar days and business days
+
+A calendar count runs straight through Saturdays, Sundays and public holidays and the due
+date is not moved off one: 45 calendar days after 2026-02-01 fall due on 2026-03-18. A
+business count skips Saturdays and Sundays only, and `weekendDaysSkipped` reports how many
+it skipped: 5 business days after Friday 2027-07-23 fall due on Friday 2027-07-30, two
+weekend days later than the 2027-07-28 a calendar count would give.
+
+Public holidays are not modeled. A due date counted in business days can therefore fall on
+a public holiday, and the day the law gives can be later than the one reported; every
+report says so in `report.notes` rather than leaving the reader to assume otherwise.
+
+### Ontario's interview notice and three-year retention
+
+The interview notice is due 45 calendar days after the candidate's last interview, read
+from `lastInterviewOn` and met by `interviewNoticeDeliveredOn`. The three-year retention is
+counted in calendar years and runs from a different event per record: from removal from
+public access for the posting (`postingRemovedOn`) and for the application form
+(`applicationFormRemovedOn`), and from delivery for the interview notice
+(`interviewNoticeDeliveredOn`). `recordsKeptUntil` earlier than any of those three ends is
+the finding, and it names the end it fell short of. Three calendar years from 2028-02-29
+run to 2031-02-28: the count lands on the last day of February rather than rolling into
+March.
+
+Both sections are cited on `www.ontario.ca/laws` and registered as `unverified`: the
+sections carrying the 45 days and the retention inside Part III.1 are not confirmed in the
+primary source yet, so they warn rather than fail.
+
+### Washington's cure window
+
+An employer given written notice that a posting does not disclose the wage scale or salary
+range has five business days to correct it, counted from `writtenNoticeOn` and met by
+`postingCorrectedOn`. The rule carries `effectiveTo` 2027-07-27, so it applies through that
+day inclusive and goes into `report.notApplied` with the reason after it. It is cited to
+RCW 49.58 on `app.leg.wa.gov` and registered as `unverified`: the subsection could not be
+read there, so it warns rather than fails.
+
+### Thresholds and dates the manifest cannot state
+
+Each rule reads its own `minHeadcount` threshold, so a 20-employee employer is outside
+Ontario's 25 and inside Washington's 15. Fail-closed as elsewhere: a headcount that is not
+a stated whole number counts every threshold as met, and `report.notes` says so. A date
+that is not a YYYY-MM-DD date, or an event the manifest does not state at all, goes into
+`report.notComputed` with the reason: the count is reported as not made rather than made
+against a guess. `lint()` does not read the deadline manifest yet.
 
 ## Fixtures
 
