@@ -1,0 +1,27 @@
+{
+  "ok": true,
+  "asOf": "2026-01-15",
+  "scripts": 1,
+  "jobPostings": 1,
+  "payRange": {
+    "min": 120000,
+    "max": 150000,
+    "currency": "USD",
+    "period": "YEAR"
+  },
+  "findings": [],
+  "applied": [
+    "input/bad-jsonld",
+    "pay-range/missing",
+    "pay-range/min-above-max",
+    "pay-range/unknown-currency",
+    "pay-range/unknown-period",
+    "pay-range/open-ended",
+    "pay-channel/too-late",
+    "pay-channel/unknown-channel",
+    "jurisdiction/remote-without-region",
+    "jurisdiction/unknown-region",
+    "jurisdiction/unknown-headcount"
+  ],
+  "notApplied": []
+}

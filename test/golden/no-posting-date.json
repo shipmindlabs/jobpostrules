@@ -1,0 +1,8 @@
+{
+  "ok": false,
+  "refusal": {
+    "code": "input/no-as-of",
+    "message": "Law rules are read as of the day the ad was posted: pass options.asOf or posting.datePosted as a YYYY-MM-DD date. The day of the lint is never used.",
+    "at": "/datePosted"
+  }
+}

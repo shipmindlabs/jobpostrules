@@ -1,0 +1,46 @@
+{
+  "ok": true,
+  "asOf": "2026-03-01",
+  "scripts": 1,
+  "jobPostings": 1,
+  "payRange": {
+    "min": 150000,
+    "max": 120000,
+    "currency": "US$",
+    "period": "FORTNIGHT"
+  },
+  "findings": [
+    {
+      "ruleId": "pay-range/min-above-max",
+      "severity": "error",
+      "message": "The low end 150000 is above the high end 120000.",
+      "at": "/payRange/min"
+    },
+    {
+      "ruleId": "pay-range/unknown-currency",
+      "severity": "error",
+      "message": "Currency \"US$\" is not an ISO 4217 alpha-3 code such as USD or EUR.",
+      "at": "/payRange/currency"
+    },
+    {
+      "ruleId": "pay-range/unknown-period",
+      "severity": "error",
+      "message": "Period \"FORTNIGHT\" is outside HOUR, DAY, WEEK, MONTH, YEAR.",
+      "at": "/payRange/period"
+    }
+  ],
+  "applied": [
+    "input/bad-jsonld",
+    "pay-range/missing",
+    "pay-range/min-above-max",
+    "pay-range/unknown-currency",
+    "pay-range/unknown-period",
+    "pay-range/open-ended",
+    "pay-channel/too-late",
+    "pay-channel/unknown-channel",
+    "jurisdiction/remote-without-region",
+    "jurisdiction/unknown-region",
+    "jurisdiction/unknown-headcount"
+  ],
+  "notApplied": []
+}

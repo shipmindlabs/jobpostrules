@@ -1,0 +1,28 @@
+{
+  "ok": true,
+  "asOf": "2026-02-01",
+  "scripts": 1,
+  "jobPostings": 1,
+  "findings": [
+    {
+      "ruleId": "pay-range/missing",
+      "severity": "error",
+      "message": "The posting carries no pay range; a range is two numbers, one currency and one period.",
+      "at": "/payRange"
+    }
+  ],
+  "applied": [
+    "input/bad-jsonld",
+    "pay-range/missing",
+    "pay-range/min-above-max",
+    "pay-range/unknown-currency",
+    "pay-range/unknown-period",
+    "pay-range/open-ended",
+    "pay-channel/too-late",
+    "pay-channel/unknown-channel",
+    "jurisdiction/remote-without-region",
+    "jurisdiction/unknown-region",
+    "jurisdiction/unknown-headcount"
+  ],
+  "notApplied": []
+}
