@@ -8,7 +8,9 @@ import {
   DEADLINES,
   DEADLINE_RULES,
   INTERVIEW_NOTICE,
+  ONTARIO_MIN_HEADCOUNT,
   RECORD_RETENTION,
+  WASHINGTON_MIN_HEADCOUNT,
   addBusinessDays,
   addCalendarDays,
   addYears,
@@ -28,6 +30,11 @@ const FULL: DeadlineManifest = {
   writtenNoticeOn: "2027-07-23",
   postingRemovedOn: "2026-03-18",
   applicationFormRemovedOn: "2026-04-01",
+};
+
+const EVENTS: DeadlineManifest = {
+  lastInterviewOn: "2026-02-01",
+  writtenNoticeOn: "2026-02-02",
 };
 
 test("every deadline says whether it counts calendar or business days", () => {
@@ -78,6 +85,25 @@ test("a business count skips Saturdays and Sundays only", () => {
 test("a business count crosses a weekend and a month end", () => {
   assert.equal(addBusinessDays("2026-02-26", 5), "2026-03-05");
   assert.equal(addBusinessDays("2026-02-27", 1), "2026-03-02");
+});
+
+test("a business count that starts on a weekend day counts from the next working day", () => {
+  assert.equal(addBusinessDays("2025-07-27", 5), "2025-08-01");
+  assert.equal(addBusinessDays("2025-07-26", 5), "2025-08-01");
+
+  const sunday = checkDeadlines(
+    { employerHeadcount: 40, writtenNoticeOn: "2025-07-27" },
+    "2025-07-27",
+  );
+  const cure = sunday.deadlines.find((entry) => entry.ruleId === CURE_WINDOW.id);
+  assert.ok(isWeekend("2025-07-27"));
+  assert.equal(cure?.dueOn, "2025-08-01");
+  assert.equal(cure?.weekendDaysSkipped, 0);
+});
+
+test("a calendar count crosses a year end and a leap February", () => {
+  assert.equal(addCalendarDays("2026-12-20", 45), "2027-02-03");
+  assert.equal(addCalendarDays("2028-01-20", 45), "2028-03-05");
 });
 
 test("the cure window applies through 2027-07-27 and not after", () => {
@@ -136,6 +162,24 @@ test("a notice after the 45th calendar day is a finding naming the day kind", ()
   assert.equal(onTime.deadlines[0]?.met, true);
 });
 
+test("the cure window is met on the fifth business day and not on the sixth", () => {
+  const met = checkDeadlines(
+    { employerHeadcount: 40, writtenNoticeOn: "2027-07-23", postingCorrectedOn: "2027-07-30" },
+    "2027-07-27",
+  );
+  assert.deepEqual(met.findings, []);
+  assert.equal(met.deadlines.find((entry) => entry.ruleId === CURE_WINDOW.id)?.met, true);
+
+  const late = checkDeadlines(
+    { employerHeadcount: 40, writtenNoticeOn: "2027-07-23", postingCorrectedOn: "2027-07-31" },
+    "2027-07-27",
+  );
+  assert.deepEqual(late.findings.map((finding) => finding.ruleId), [CURE_WINDOW.id]);
+  assert.equal(late.findings[0]?.at, "/postingCorrectedOn");
+  assert.match(late.findings[0]?.message ?? "", /5 business days/);
+  assert.match(late.findings[0]?.message ?? "", /2 weekend days skipped/);
+});
+
 test("a deadline with nothing recorded is a finding once the as-of date is past it", () => {
   const manifest: DeadlineManifest = { employerHeadcount: 40, lastInterviewOn: "2026-02-01" };
   assert.deepEqual(checkDeadlines(manifest, "2026-03-18").findings, []);
@@ -144,6 +188,25 @@ test("a deadline with nothing recorded is a finding once the as-of date is past 
   assert.deepEqual(past.findings.map((finding) => finding.ruleId), [INTERVIEW_NOTICE.id]);
   assert.match(past.findings[0]?.message ?? "", /nothing records/);
   assert.equal(past.deadlines[0]?.met, undefined);
+});
+
+test("a delivery date the manifest cannot state leaves the due date reported and unmet", () => {
+  const report = checkDeadlines(
+    {
+      employerHeadcount: 40,
+      lastInterviewOn: "2026-02-01",
+      interviewNoticeDeliveredOn: "10 March 2026",
+    },
+    "2026-03-19",
+  );
+  const notice = report.deadlines.find((entry) => entry.ruleId === INTERVIEW_NOTICE.id);
+  assert.equal(notice?.dueOn, "2026-03-18");
+  assert.equal(notice?.metOn, undefined);
+  assert.equal(notice?.met, undefined);
+  assert.ok(report.notComputed.some((entry) => /nothing is read as meeting it/.test(entry.reason)));
+  assert.deepEqual(report.findings.map((finding) => finding.ruleId), [INTERVIEW_NOTICE.id]);
+  assert.match(report.findings[0]?.message ?? "", /nothing records/);
+  assert.deepEqual(report.retention, []);
 });
 
 test("the retention runs from removal for a posting and a form, from delivery for a notice", () => {
@@ -176,6 +239,35 @@ test("a record kept less than three calendar years is a finding", () => {
     "2026-03-18",
   );
   assert.deepEqual(kept.findings, []);
+});
+
+test("the record whose end the retention falls short of is the one named", () => {
+  const report = checkDeadlines(
+    {
+      employerHeadcount: 40,
+      postingRemovedOn: "2026-03-18",
+      applicationFormRemovedOn: "2026-04-01",
+      recordsKeptUntil: "2029-03-18",
+    },
+    "2026-04-01",
+  );
+  assert.deepEqual(report.findings.map((finding) => finding.ruleId), [RECORD_RETENTION.id]);
+  assert.match(report.findings[0]?.message ?? "", /application-form record/);
+  assert.match(report.findings[0]?.message ?? "", /2029-04-01/);
+  assert.deepEqual(
+    report.retention.map((entry) => entry.record),
+    ["posting", "application-form"],
+  );
+});
+
+test("a retention end the manifest cannot state is reported and not compared", () => {
+  const report = checkDeadlines(
+    { employerHeadcount: 40, postingRemovedOn: "2026-03-18", recordsKeptUntil: "2029/03/18" },
+    "2026-03-18",
+  );
+  assert.deepEqual(report.findings, []);
+  assert.equal(report.retention[0]?.keepUntil, "2029-03-18");
+  assert.ok(report.notComputed.some((entry) => /the retention end is not compared/.test(entry.reason)));
 });
 
 test("three years from a leap day land on the last day of February", () => {
@@ -213,6 +305,71 @@ test("each threshold is read per rule, and an unstated headcount counts as met",
   assert.ok(unknown.notes.some((note) => /fail-closed/.test(note)));
 });
 
+test("a headcount at the threshold itself is inside the rule", () => {
+  const atOntario = checkDeadlines(
+    { ...EVENTS, employerHeadcount: ONTARIO_MIN_HEADCOUNT },
+    "2026-02-02",
+  );
+  assert.deepEqual(atOntario.deadlines.map((entry) => entry.ruleId), [
+    INTERVIEW_NOTICE.id,
+    CURE_WINDOW.id,
+  ]);
+  assert.deepEqual(atOntario.notApplied, []);
+
+  const belowOntario = checkDeadlines(
+    { ...EVENTS, employerHeadcount: ONTARIO_MIN_HEADCOUNT - 1 },
+    "2026-02-02",
+  );
+  assert.deepEqual(belowOntario.deadlines.map((entry) => entry.ruleId), [CURE_WINDOW.id]);
+  assert.deepEqual(
+    belowOntario.notApplied.map((entry) => entry.ruleId).sort(),
+    [INTERVIEW_NOTICE.id, RECORD_RETENTION.id].sort(),
+  );
+  assert.match(
+    belowOntario.notApplied.find((entry) => entry.ruleId === INTERVIEW_NOTICE.id)?.reason ?? "",
+    /25 employees or more; the manifest states 24/,
+  );
+
+  const atWashington = checkDeadlines(
+    { ...EVENTS, employerHeadcount: WASHINGTON_MIN_HEADCOUNT },
+    "2026-02-02",
+  );
+  assert.deepEqual(atWashington.deadlines.map((entry) => entry.ruleId), [CURE_WINDOW.id]);
+
+  const belowWashington = checkDeadlines(
+    { ...EVENTS, employerHeadcount: WASHINGTON_MIN_HEADCOUNT - 1 },
+    "2026-02-02",
+  );
+  assert.deepEqual(belowWashington.deadlines, []);
+  assert.match(
+    belowWashington.notApplied.find((entry) => entry.ruleId === CURE_WINDOW.id)?.reason ?? "",
+    /15 employees or more; the manifest states 14/,
+  );
+});
+
+test("zero employees is a stated headcount, a fraction or a negative number is not", () => {
+  const none = checkDeadlines({ ...EVENTS, employerHeadcount: 0 }, "2026-02-02");
+  assert.deepEqual(none.deadlines, []);
+  assert.deepEqual(
+    none.notApplied.map((entry) => entry.ruleId).sort(),
+    [CURE_WINDOW.id, INTERVIEW_NOTICE.id, RECORD_RETENTION.id].sort(),
+  );
+  assert.equal(
+    none.notes.some((note) => /fail-closed/.test(note)),
+    false,
+  );
+
+  for (const employerHeadcount of [24.5, -5]) {
+    const report = checkDeadlines({ ...EVENTS, employerHeadcount }, "2026-02-02");
+    assert.deepEqual(
+      report.deadlines.map((entry) => entry.ruleId),
+      [INTERVIEW_NOTICE.id, CURE_WINDOW.id],
+      String(employerHeadcount),
+    );
+    assert.ok(report.notes.some((note) => /fail-closed/.test(note)), String(employerHeadcount));
+  }
+});
+
 test("a date the manifest cannot state is reported, never counted against a guess", () => {
   const report = checkDeadlines(
     { employerHeadcount: 40, lastInterviewOn: "01/02/2026", postingRemovedOn: "2026-13-40" },
@@ -222,6 +379,15 @@ test("a date the manifest cannot state is reported, never counted against a gues
   assert.deepEqual(report.retention, []);
   assert.deepEqual(report.findings, []);
   assert.ok(report.notComputed.some((entry) => /is not a YYYY-MM-DD date/.test(entry.reason)));
+});
+
+test("a date outside YYYY-MM-DD is counted from nowhere", () => {
+  for (const bad of ["2026-13-40", "2026-02-30", "01/02/2026", "2026", ""]) {
+    assert.equal(addCalendarDays(bad, 45), undefined, bad);
+    assert.equal(addBusinessDays(bad, 5), undefined, bad);
+    assert.equal(addYears(bad, 3), undefined, bad);
+    assert.equal(isWeekend(bad), false, bad);
+  }
 });
 
 test("every deadline rule carries a citation, a window and a derived severity", () => {
