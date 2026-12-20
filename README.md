@@ -7,29 +7,68 @@ the visible page. Rules are data with primary-source citations.
 
 This is a lint, not legal advice.
 
+## The problem
+
+A job posting is published once and then read by everyone: the candidate, the regulator and
+the search engine. By the time any of them finds a problem, the ad is already public. The
+things that go wrong are not typos, and they are not all in the ad:
+
+- **What the ad owes depends on where the role is open and on the day it went up.** A role
+  open to Ontario, Poland and New York is held to all three; a law that takes effect in
+  January says nothing about an ad posted in December. Reading the rules as of the day the
+  lint runs quietly answers a different question than the one that matters.
+- **The prohibited question is usually in the form, not in the ad.** The ad can state its
+  range perfectly while the application form asks what the applicant is paid now, or asks
+  for Canadian experience in a dropdown nobody reread.
+- **A disclosure duty can be met too late.** Stating the range somewhere in the pipeline is
+  not the same as stating it before the first interview, and whether it arrives in time is
+  a property of the hiring pipeline rather than of the page.
+- **The markup can say something the page does not.** A candidate reads the visible text;
+  Google reads the JSON-LD. When the two disagree on the title, the salary or the location,
+  the posting is wrong in a way that no single document shows.
+
+So the input is the rendered page *and* a manifest describing the hiring around it: the
+regions the role is open to, the headcount, the pipeline, the declared obligations and the
+dates after the posting that deadlines run from.
+
+Two things follow from that, and they shape the whole tool. Rules are data carrying a
+primary-source citation, so a rule that cannot be looked up cannot fail a posting: severity
+is derived from how well the source has been read, never written by hand. And where the
+input does not decide the answer, the lint does not guess: a missing headcount counts every
+threshold as met, a figure whose grouping cannot be read without a locale is refused rather
+than compared, and a page whose two JobPosting blocks disagree is not linted at all. Every
+skipped rule and uncomputed count is reported with the reason it was skipped.
+
 ## Status
 
-Core phase. The pay range is in place: a range is two numbers, one currency and one
-period, or it is a finding. The rule registry is in place, so a rule can only fail a
-posting once its primary source has been read. `lint()` is in place and reads law rules as
-of the day the ad was posted. The jurisdiction union is in place: the rules that apply are
-the union of every region the role is open to. The first law rules ship: Ontario's
-job-posting duties under the Employment Standards Act, 2000, Part III.1, covering expected
-compensation, the existing-vacancy statement, the AI-use disclosure and the
-Canadian-experience prohibition. The posting is read from rendered HTML: its JobPosting
-markup and its visible text. The command line is in place: `jobpostrules lint page.html
---manifest manifest.json`. The Google JobPosting rules ship: the required properties, the
-exact `unitText` enum, the country a fully remote role names and an expired `validThrough`,
-all read on the date the page is served. The markup-to-page parity rules ship: the title,
-the salary figures, the currency and each place name the markup states must be found in the
-visible text, with the figures read in the manifest's locale rather than guessed. The pay
-channel and the application questions ship: a before-first-interview obligation is met in
-the ad or by a pay-range-sent step strictly before the first interview, and the application
-form is scanned for pay-history questions in English and Polish. The deadlines that run
-after a posting ship: every deadline declares whether it counts calendar or business days,
-covering Ontario's 45-day interview notice and three-year retention and Washington's
-five-business-day cure window. Wiring the jurisdiction, Ontario, Google, parity,
-pay-channel and deadline modules into `lint()` follows.
+Core phase. In place:
+
+- The pay range: a range is two numbers, one currency and one period, or it is a finding.
+- The rule registry, so a rule can only fail a posting once its primary source has been
+  read.
+- `lint()`, reading law rules as of the day the ad was posted.
+- The jurisdiction union: the rules that apply are the union over every region the role is
+  open to.
+- Ontario's job-posting duties under the Employment Standards Act, 2000, Part III.1,
+  covering expected compensation, the existing-vacancy statement, the AI-use disclosure and
+  the Canadian-experience prohibition.
+- Reading the posting from rendered HTML: its JobPosting markup and its visible text.
+- The command line: `jobpostrules lint page.html --manifest manifest.json`.
+- The Google JobPosting rules: the required properties, the exact `unitText` enum, the
+  country a fully remote role names and an expired `validThrough`, all read on the date the
+  page is served.
+- The markup-to-page parity rules: the title, the salary figures, the currency and each
+  place name the markup states must be found in the visible text, with the figures read in
+  the manifest's locale rather than guessed.
+- The pay channel and the application questions: a before-first-interview obligation is met
+  in the ad or by a pay-range-sent step strictly before the first interview, and the
+  application form is scanned for pay-history questions in English and Polish.
+- The deadlines that run after a posting, each declaring whether it counts calendar or
+  business days, covering Ontario's 45-day interview notice and three-year retention and
+  Washington's five-business-day cure window.
+
+Wiring the jurisdiction, Ontario, Google, parity, pay-channel and deadline modules into
+`lint()` follows.
 
 ## Requirements
 
