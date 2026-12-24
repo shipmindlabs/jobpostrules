@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 
+import type { JurisdictionManifest } from "./jurisdiction.ts";
 import type { LintReport, Manifest } from "./lint.ts";
 import { lint } from "./lint.ts";
 import type { Finding } from "./model.ts";
@@ -41,6 +42,10 @@ type TextResult =
 
 type ManifestResult =
   | { readonly ok: true; readonly manifest: Manifest }
+  | { readonly ok: false; readonly refusal: CliRefusal };
+
+type JurisdictionResult =
+  | { readonly ok: true; readonly jurisdiction: JurisdictionManifest }
   | { readonly ok: false; readonly refusal: CliRefusal };
 
 function usage(message: string, at: string): ParsedArgs {
@@ -139,6 +144,42 @@ function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isStringList(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+}
+
+function badJurisdiction(field: string, expected: string): JurisdictionResult {
+  const path = field === "" ? "jurisdiction" : `jurisdiction.${field}`;
+  return {
+    ok: false,
+    refusal: {
+      code: "input/bad-manifest",
+      message: `The manifest states a ${path} that is not ${expected}.`,
+      at: `/manifest/${path.replace(".", "/")}`,
+    },
+  };
+}
+
+function jurisdictionFrom(value: unknown): JurisdictionResult {
+  if (!isObject(value)) {
+    return badJurisdiction("", "a JSON object");
+  }
+  const { onsiteLocation, remote, remoteEligible, employerHeadcount } = value;
+  if (onsiteLocation !== undefined && typeof onsiteLocation !== "string") {
+    return badJurisdiction("onsiteLocation", "a string");
+  }
+  if (remote !== undefined && typeof remote !== "boolean") {
+    return badJurisdiction("remote", "true or false");
+  }
+  if (remoteEligible !== undefined && !isStringList(remoteEligible)) {
+    return badJurisdiction("remoteEligible", "an array of strings");
+  }
+  if (employerHeadcount !== undefined && typeof employerHeadcount !== "number") {
+    return badJurisdiction("employerHeadcount", "a number");
+  }
+  return { ok: true, jurisdiction: { onsiteLocation, remote, remoteEligible, employerHeadcount } };
+}
+
 function manifestFrom(text: string, path: string): ManifestResult {
   let value: unknown;
   try {
@@ -164,7 +205,15 @@ function manifestFrom(text: string, path: string): ManifestResult {
     };
   }
   const jobPosting = value["jobPosting"];
-  return { ok: true, manifest: isObject(jobPosting) ? { jobPosting } : {} };
+  const manifest: Manifest = isObject(jobPosting) ? { jobPosting } : {};
+  if (value["jurisdiction"] === undefined) {
+    return { ok: true, manifest };
+  }
+  const jurisdiction = jurisdictionFrom(value["jurisdiction"]);
+  if (!jurisdiction.ok) {
+    return jurisdiction;
+  }
+  return { ok: true, manifest: { ...manifest, jurisdiction: jurisdiction.jurisdiction } };
 }
 
 function plural(count: number, noun: string): string {

@@ -48,7 +48,7 @@ Core phase. In place:
   read.
 - `lint()`, reading law rules as of the day the ad was posted.
 - The jurisdiction union: the rules that apply are the union over every region the role is
-  open to.
+  open to, read by `lint()` and by the command line from the manifest's `jurisdiction`.
 - Ontario's job-posting duties under the Employment Standards Act, 2000, Part III.1,
   covering expected compensation, the existing-vacancy statement, the AI-use disclosure and
   the Canadian-experience prohibition.
@@ -67,8 +67,7 @@ Core phase. In place:
   business days, covering Ontario's 45-day interview notice and three-year retention and
   Washington's five-business-day cure window.
 
-Wiring the jurisdiction, Ontario, Google, parity, pay-channel and deadline modules into
-`lint()` follows.
+Wiring the Ontario, Google, parity, pay-channel and deadline modules into `lint()` follows.
 
 ## Requirements
 
@@ -150,6 +149,20 @@ not applied with the reason each was skipped. `--as-of` reads the law rules as o
 instead of the posting date in the markup, and `--json` prints the same report as one JSON
 object.
 
+The manifest states where the role is open and how many people the employer has under
+`jurisdiction`:
+
+```json
+{
+  "jurisdiction": {
+    "onsiteLocation": "CA-ON",
+    "remote": true,
+    "remoteEligible": ["PL", "US-NY"],
+    "employerHeadcount": 40
+  }
+}
+```
+
 | Exit | Means |
 | --- | --- |
 | 0 | The report carries no error; a warning is reported and does not fail the command. |
@@ -163,7 +176,7 @@ An exit of 2 writes a refusal to standard error, as `{"ok": false, "refusal": {.
 | --- | --- |
 | `input/usage` | The command line could not be read. |
 | `input/unreadable-file` | The page or the manifest could not be read from disk. |
-| `input/bad-manifest` | The manifest is not a JSON object. |
+| `input/bad-manifest` | The manifest is not a JSON object, or its `jurisdiction` carries a value of the wrong type. |
 | `input/bad-as-of` | `--as-of` is not a YYYY-MM-DD date. |
 | `input/conflicting-jobposting` | Two JobPosting blocks on the page disagree on `title`. |
 | `input/no-as-of` | The page states no posting date and no `--as-of` was given. |
@@ -190,8 +203,8 @@ and an optional `effectiveTo`, both inclusive dates: a rule whose window does no
 dropped silently, and `report.asOf` records the date the report was built from. Shape
 rules check the posting against itself, so they carry no window and always apply.
 
-The `manifest` argument carries the JobPosting markup for the markup checks that follow;
-it is accepted and not yet read.
+`manifest.jurisdiction` is read as described below. `manifest.jobPosting` carries the
+JobPosting markup for the markup checks that follow; it is accepted and not yet read.
 
 ## Which rules apply
 
@@ -223,8 +236,12 @@ decision: the report reads it and never asks for it to be changed to get out of 
 Fail-closed, with `report.notes` saying which case applied: when the headcount is not a
 stated whole number every threshold counts as met, and when the regions cannot be read in
 full every region-scoped rule counts as reached. A rule outside the set is listed in
-`report.outOfScope` with its reason rather than dropped silently. `lint()` does not read
-the jurisdiction manifest yet.
+`report.outOfScope` with its reason rather than dropped silently.
+
+`lint()` reads the same object from `manifest.jurisdiction`: its findings join the report,
+and a rule out of scope goes into `report.notApplied` with its reason. A manifest that
+declares no jurisdiction counts every region-scoped rule as reached, and `report.notes`
+says so.
 
 | Rule id | Severity | Refuses |
 | --- | --- | --- |
