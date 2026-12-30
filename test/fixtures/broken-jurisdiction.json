@@ -1,0 +1,20 @@
+{
+  "note": "Synthetic fixture: Acme Robotics at example.com, not a real employer, posting or candidate.",
+  "posting": {
+    "visibleText": "Field Engineer. Acme Robotics is hiring a remote Field Engineer. $80,000 - $95,000 per year. Apply at jobs.example.com.",
+    "datePosted": "2026-05-01",
+    "payRange": {
+      "min": 80000,
+      "max": 95000,
+      "currency": "CAD",
+      "period": "YEAR",
+      "stated": "$80,000 - $95,000 per year"
+    }
+  },
+  "manifest": {
+    "jurisdiction": {
+      "onsiteLocation": "Toronto",
+      "remote": true
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "ok": true,
+  "asOf": "2026-04-01",
+  "scripts": 2,
+  "jobPostings": 1,
+  "payRange": {
+    "min": 90000,
+    "max": 110000,
+    "currency": "CAD",
+    "period": "YEAR"
+  },
+  "findings": [
+    {
+      "ruleId": "input/bad-jsonld",
+      "severity": "error",
+      "message": "The application/ld+json script at index 1 is not JSON (Unexpected end of JSON input); the block is reported rather than thrown and the other blocks are still read.",
+      "at": "/ld+json/1"
+    }
+  ],
+  "applied": [
+    "input/bad-jsonld",
+    "pay-range/missing",
+    "pay-range/min-above-max",
+    "pay-range/unknown-currency",
+    "pay-range/unknown-period",
+    "pay-range/open-ended",
+    "pay-channel/too-late",
+    "pay-channel/unknown-channel",
+    "jurisdiction/remote-without-region",
+    "jurisdiction/unknown-region",
+    "jurisdiction/unknown-headcount"
+  ],
+  "notApplied": []
+}

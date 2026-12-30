@@ -1,0 +1,15 @@
+{
+  "note": "Synthetic fixture: Acme Robotics at example.com, not a real employer, posting or candidate.",
+  "posting": {
+    "visibleText": "Machine Vision Engineer. Acme Robotics is hiring a Machine Vision Engineer. Up to $150,000 per year. Apply at jobs.example.com.",
+    "datePosted": "2026-06-01",
+    "payRange": {
+      "min": 120000,
+      "max": 150000,
+      "currency": "USD",
+      "period": "YEAR",
+      "stated": "Up to $150,000 per year"
+    }
+  },
+  "manifest": {}
+}

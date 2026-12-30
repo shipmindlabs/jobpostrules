@@ -1,9 +1,15 @@
 import { strict as assert } from "node:assert";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
-import type { Posting, Severity } from "../src/model.ts";
+import type { Manifest } from "../src/lint.ts";
+import { lint } from "../src/lint.ts";
+import type { Finding, Posting, Severity } from "../src/model.ts";
 import { SEVERITIES } from "../src/model.ts";
 import { checkPayRange } from "../src/payrange.ts";
+import { postingFrom, readPosting } from "../src/read.ts";
+import { checkPayChannel } from "../src/rules/paychannel.ts";
 import type { CitedRule, Rule, RuleStatus } from "../src/rules/registry.ts";
 import {
   RULES,
@@ -16,6 +22,74 @@ import {
   severityOf,
 } from "../src/rules/registry.ts";
 import { findAllowedSource, isAllowedSourceUrl } from "../src/rules/sources.ts";
+
+const FIXTURE_DIR = join(import.meta.dirname, "fixtures");
+
+type FixtureManifest = Manifest & Parameters<typeof checkPayChannel>[1];
+
+interface FixtureInput {
+  readonly posting: Posting;
+  readonly manifest: FixtureManifest;
+  readonly scripts: number;
+  readonly readFindings: readonly Finding[];
+}
+
+function fixtureNames(extension: string): string[] {
+  return readdirSync(FIXTURE_DIR)
+    .filter((name) => name.endsWith(extension))
+    .sort();
+}
+
+function fixtureText(name: string): string {
+  return readFileSync(join(FIXTURE_DIR, name), "utf8");
+}
+
+function fixtureInputs(): FixtureInput[] {
+  const inputs: FixtureInput[] = [];
+  for (const name of fixtureNames(".html")) {
+    const result = readPosting(fixtureText(name));
+    if (result.ok) {
+      inputs.push({
+        posting: postingFrom(result.read),
+        manifest: {},
+        scripts: result.read.scripts,
+        readFindings: result.read.findings,
+      });
+    }
+  }
+  for (const name of fixtureNames(".json")) {
+    const { posting, manifest } = JSON.parse(fixtureText(name)) as {
+      posting: Posting;
+      manifest: FixtureManifest;
+    };
+    inputs.push({ posting, manifest, scripts: 0, readFindings: [] });
+  }
+  return inputs;
+}
+
+// A rule passes a fixture only when the fixture carries what the rule reads; an absent input proves nothing.
+function carriesInputFor(ruleId: string, input: FixtureInput): boolean {
+  const { posting, manifest, scripts } = input;
+  if (ruleId === "input/bad-jsonld") {
+    return scripts > 0;
+  }
+  if (ruleId === "pay-range/missing") {
+    return true;
+  }
+  if (ruleId === "pay-range/open-ended") {
+    return posting.payRange?.stated !== undefined;
+  }
+  if (ruleId.startsWith("pay-range/")) {
+    return posting.payRange !== undefined;
+  }
+  if (ruleId.startsWith("jurisdiction/")) {
+    return manifest.jurisdiction !== undefined;
+  }
+  if (ruleId.startsWith("pay-channel/")) {
+    return (manifest.payObligations ?? []).length > 0;
+  }
+  return false;
+}
 
 const CITED: CitedRule = {
   id: "fixture/cited",
@@ -37,6 +111,48 @@ function withCitation(patch: Partial<CitedRule["citation"]>): CitedRule {
 
 test("the registry itself carries no broken rule", () => {
   assert.deepEqual(registryProblems(), []);
+});
+
+test("every rule id in the registry is triggered and passed by some fixture", () => {
+  const triggered = new Set<string>();
+  const passed = new Set<string>();
+
+  for (const input of fixtureInputs()) {
+    const result = lint(input.posting, input.manifest);
+    if (!result.ok) {
+      continue;
+    }
+    const channel = checkPayChannel(input.posting, input.manifest, result.report.asOf);
+    const found = new Set(
+      [...input.readFindings, ...result.report.findings, ...channel.findings].map(
+        (finding) => finding.ruleId,
+      ),
+    );
+    for (const rule of RULES) {
+      if (found.has(rule.id)) {
+        triggered.add(rule.id);
+      } else if (carriesInputFor(rule.id, input)) {
+        passed.add(rule.id);
+      }
+    }
+  }
+
+  const ids = RULES.map((rule) => rule.id);
+  const untriggered = ids.filter((id) => !triggered.has(id));
+  const unpassed = ids.filter((id) => !passed.has(id));
+  assert.deepEqual(untriggered, [], `no fixture triggers ${untriggered.join(", ")}`);
+  assert.deepEqual(unpassed, [], `no fixture passes ${unpassed.join(", ")}`);
+});
+
+test("every posting-and-manifest fixture is marked synthetic", () => {
+  const names = fixtureNames(".json");
+  assert.ok(names.length > 0, "test/fixtures carries no posting-and-manifest fixture");
+  for (const name of names) {
+    const text = fixtureText(name);
+    for (const mark of ["Synthetic fixture: ", "Acme Robotics", "example.com"]) {
+      assert.ok(text.includes(mark), `${name} does not carry ${JSON.stringify(mark)}`);
+    }
+  }
 });
 
 test("severity is derived from status", () => {

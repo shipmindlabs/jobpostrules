@@ -1,0 +1,16 @@
+{
+  "note": "Synthetic fixture: Acme Robotics at example.com, not a real employer, posting or candidate.",
+  "posting": {
+    "visibleText": "Robotics Trainer. Acme Robotics is hiring a Robotics Trainer in Gdansk. Pay is discussed once we have met. Apply at jobs.example.com.",
+    "datePosted": "2026-07-01"
+  },
+  "manifest": {
+    "payObligations": [
+      { "ruleId": "pl/pay-before-interview", "channel": "before-first-interview" },
+      { "ruleId": "fixture/pay-at-offer", "channel": "at-offer" }
+    ],
+    "pipeline": {
+      "steps": [{ "type": "screening" }, { "type": "interview" }, { "type": "pay-range-sent" }]
+    }
+  }
+}

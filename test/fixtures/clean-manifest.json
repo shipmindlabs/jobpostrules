@@ -1,0 +1,28 @@
+{
+  "note": "Synthetic fixture: Acme Robotics at example.com, not a real employer, posting or candidate.",
+  "posting": {
+    "visibleText": "Staff Engineer. Acme Robotics is hiring a Staff Engineer. $120,000 - $150,000 per year. Apply at jobs.example.com.",
+    "datePosted": "2026-07-01",
+    "payRange": {
+      "min": 120000,
+      "max": 150000,
+      "currency": "USD",
+      "period": "YEAR",
+      "stated": "$120,000 - $150,000 per year"
+    }
+  },
+  "manifest": {
+    "jurisdiction": {
+      "onsiteLocation": "CA-ON",
+      "remote": true,
+      "remoteEligible": ["PL", "US-NY"],
+      "employerHeadcount": 40
+    },
+    "payObligations": [
+      { "ruleId": "pl/pay-before-interview", "channel": "before-first-interview" }
+    ],
+    "pipeline": {
+      "steps": [{ "type": "screening" }, { "type": "pay-range-sent" }, { "type": "interview" }]
+    }
+  }
+}
